@@ -43,6 +43,7 @@ local Registry = {
 	entry("PlayerLight", function() return require("./Visual/PlayerLight") end),
 	entry("Invisible", function() return require("./Visual/Invisible") end),
 	entry("TriggerESP", function() return require("./Visual/TriggerESP") end),
+	entry("AntiCheatEvasion", function() return require("./Utility/AntiCheatEvasion") end),
 	entry("AntiLook", function() return require("./Utility/AntiLook") end),
 	entry("ClickInspect", function() return require("./Utility/ClickInspect") end),
 	entry("ClickDelete", function() return require("./Utility/ClickDelete") end),
