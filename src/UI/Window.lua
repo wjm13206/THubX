@@ -3,24 +3,70 @@ local Services = require("../Core/Services")
 local Utils = require("../Core/Utils")
 local Confirm = require("../Core/Confirm")
 local ConfigStore = require("../Core/ConfigStore")
+local Unload = require("../Core/Unload")
 
 local WindowLoader = {}
+
+local prefetchedSource = nil
+local prefetching = false
+local prefetchDone = false
+
+-- 提前下载 WindUI，与游戏加载/其余初始化并行
+function WindowLoader.Prefetch()
+	if _G.THubXWindUI or prefetching or prefetchDone then
+		return
+	end
+	prefetching = true
+	task.spawn(function()
+		local ok, res = pcall(Utils.HttpGetWithRetry, Config.WindUIUrl, 3)
+		if ok and type(res) == "string" and #res > 0 then
+			prefetchedSource = res
+		end
+		prefetching = false
+		prefetchDone = true
+	end)
+end
 
 function WindowLoader.LoadWindUI()
 	if _G.THubXWindUI then
 		return _G.THubXWindUI
 	end
-	local src = Utils.HttpGetWithRetry(Config.WindUIUrl, 3)
-	local fn, err = loadstring(src)
+	WindowLoader.Prefetch()
+	while not prefetchDone do
+		task.wait()
+	end
+	if not prefetchedSource then
+		-- 预下载失败（例如游戏尚未加载时网络未就绪）时再补一次
+		local ok, res = pcall(Utils.HttpGetWithRetry, Config.WindUIUrl, 3)
+		if not ok then
+			error("[THubX] WindUI 下载失败: " .. tostring(res))
+		end
+		prefetchedSource = res
+	end
+	local fn, err = loadstring(prefetchedSource)
 	if not fn then
 		error("[THubX] WindUI 解析失败: " .. tostring(err))
 	end
 	local WindUI = fn()
+	prefetchedSource = nil
 	_G.THubXWindUI = WindUI
 	return WindUI
 end
 
+local function openButtonConfig()
+	return {
+		Title = Config.Title,
+		Icon = "rocket",
+		Enabled = true,
+		Draggable = true,
+		OnlyMobile = false,
+		CornerRadius = UDim.new(1, 0),
+		StrokeThickness = 2,
+	}
+end
+
 function WindowLoader.Create()
+	WindowLoader.Prefetch()
 	local WindUI = WindowLoader.LoadWindUI()
 
 	local Window = WindUI:CreateWindow({
@@ -40,31 +86,15 @@ function WindowLoader.Create()
 		HideSearchBar = false,
 		-- 最小化/关闭后的悬浮重开按钮：默认 WindUI 只在移动端显示，
 		-- 强制 PC 也显示
-		OpenButton = {
-			Title = Config.Title,
-			Icon = "rocket",
-			Enabled = true,
-			Draggable = true,
-			OnlyMobile = false,
-			CornerRadius = UDim.new(1, 0),
-			StrokeThickness = 2,
-		},
+		OpenButton = openButtonConfig(),
 	})
 
 	-- 兼容处理
-	pcall(function()
-		if Window.EditOpenButton then
-			Window:EditOpenButton({
-				Title = Config.Title,
-				Icon = "rocket",
-				Enabled = true,
-				Draggable = true,
-				OnlyMobile = false,
-				CornerRadius = UDim.new(1, 0),
-				StrokeThickness = 2,
-			})
-		end
-	end)
+	if Window.EditOpenButton then
+		pcall(function()
+			Window:EditOpenButton(openButtonConfig())
+		end)
+	end
 
 	local Tabs = {
 		Movement = Window:Tab({ Title = "移动", Icon = "bird" }),
@@ -153,7 +183,6 @@ function WindowLoader.Create()
 				Content = "确定要卸载并清理所有功能吗？界面将关闭且无法恢复。",
 				ConfirmText = "卸载",
 				OnConfirm = function()
-					local Unload = require("../Core/Unload")
 					pcall(function()
 						Window:Destroy()
 					end)
@@ -198,7 +227,6 @@ function WindowLoader.Create()
 	pcall(function()
 		if Window.OnClose then
 			Window:OnClose(function()
-				local Unload = require("../Core/Unload")
 				Unload.Run()
 			end)
 		end
@@ -206,7 +234,6 @@ function WindowLoader.Create()
 	pcall(function()
 		if Window.OnDestroy then
 			Window:OnDestroy(function()
-				local Unload = require("../Core/Unload")
 				Unload.Run()
 			end)
 		end

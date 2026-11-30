@@ -1,12 +1,16 @@
-if not game:IsLoaded() then
-	game.Loaded:Wait()
-end
-
 local Config = require("./Core/Config")
 local Services = require("./Core/Services")
 local Utils = require("./Core/Utils")
 local Unload = require("./Core/Unload")
 local ConfigStore = require("./Core/ConfigStore")
+local WindowLoader = require("./UI/Window")
+
+-- 游戏尚未加载完时先开始下载 WindUI，与地图加载并行
+pcall(WindowLoader.Prefetch)
+
+if not game:IsLoaded() then
+	game.Loaded:Wait()
+end
 
 if not Utils.EnsureSingleRun("THubXLoaded") then
 	return
@@ -26,7 +30,6 @@ task.spawn(function()
 	end
 end)
 
-local WindowLoader = require("./UI/Window")
 local ok, WindUI, Window, Tabs = pcall(WindowLoader.Create)
 if not ok then
 	Utils.NotifyFallback("THubX", "WindUI 加载失败，请重试")
@@ -50,15 +53,14 @@ local ctx = {
 	Utils = Utils,
 }
 
+local tabNames = {}
+for name, tab in pairs(Tabs) do
+	tabNames[tab] = name
+end
 
 local folderCache = {}
 local function tabNameOf(tab)
-	for name, t in pairs(Tabs) do
-		if t == tab then
-			return name
-		end
-	end
-	return "Custom"
+	return tabNames[tab] or "Custom"
 end
 -- Folder 导航（见 API.md）：每个功能在所属 Tab 下建一个 Folder，
 -- 开关与参数全部挂在同一 Folder 内；多组参数用 folder:Folder 建二级子目录。
@@ -86,6 +88,10 @@ Unload.OnUnload(function()
 	ConfigStore.Save()
 end)
 
+-- 用时间片批量注册模块：每个模块最多占用约 6ms，超过后才让出一帧，
+-- 避免旧逻辑逐个 task.wait 带来的额外启动延迟
+local FRAME_BUDGET = 0.006
+local frameStart = time()
 local failed = {}
 for _, item in Registry do
 	local okLoad, mod = pcall(item.Load)
@@ -106,7 +112,10 @@ for _, item in Registry do
 			end
 		end
 	end
-	task.wait()
+	if time() - frameStart >= FRAME_BUDGET then
+		task.wait()
+		frameStart = time()
+	end
 end
 
 -- 模块全部注册完后，应用本游戏已保存的界面设置

@@ -1,15 +1,12 @@
 local Services = require("../../Core/Services")
+local Utils = require("../../Core/Utils")
 local Unload = require("../../Core/Unload")
 
 local M = {}
 M.Title = "跳跃增强"
 
-local Players = Services.Players
-local Workspace = Services.Get("Workspace")
 local RunService = Services.RunService
 local UserInputService = Services.UserInputService
-
-local LocalPlayer = Players.LocalPlayer
 
 -- 连跳（无限跳）
 local infJumpOn = false
@@ -30,8 +27,7 @@ local function setInfJump(on)
 				return
 			end
 			lastJump = now
-			local char = LocalPlayer.Character
-			local hum = char and char:FindFirstChildWhichIsA("Humanoid")
+			local hum = Utils.GetHumanoid()
 			if hum then
 				hum:ChangeState(Enum.HumanoidStateType.Jumping)
 			end
@@ -59,9 +55,8 @@ local function setEdgeJump(on)
 			if not edgeJumpOn then
 				return
 			end
-			local char = LocalPlayer.Character
-			local hum = char and char:FindFirstChildWhichIsA("Humanoid")
-			local root = char and char:FindFirstChild("HumanoidRootPart")
+			local hum = Utils.GetHumanoid()
+			local root = Utils.GetRootPart()
 			if not hum or not root then
 				return
 			end
@@ -97,8 +92,7 @@ local function setAutoJump(on)
 				if not autoJumpOn then
 					break
 				end
-				local char = LocalPlayer.Character
-				local hum = char and char.Parent and char:FindFirstChildWhichIsA("Humanoid")
+				local hum = Utils.GetHumanoid()
 				if hum then
 					hum:ChangeState(Enum.HumanoidStateType.Jumping)
 				end
@@ -113,14 +107,67 @@ local function setAutoJump(on)
 	end
 end
 
+-- 跳跃爆发力（原 TPJump 功能）
+local boostOn = false
+local boostPower = 40
+local boostConn = nil
+local function onBoostJump()
+	if not boostOn then
+		return
+	end
+	local hum = Utils.GetHumanoid()
+	if not hum then
+		return
+	end
+	if hum:GetState() == Enum.HumanoidStateType.Jumping then
+		local root = Utils.GetRootPart()
+		if root then
+			root.AssemblyLinearVelocity = root.AssemblyLinearVelocity + Vector3.new(0, boostPower, 0)
+		end
+	end
+end
+local function setBoost(on)
+	boostOn = on
+	if on then
+		if not boostConn then
+			boostConn = UserInputService.JumpRequest:Connect(onBoostJump)
+		end
+	else
+		if boostConn then
+			boostConn:Disconnect()
+			boostConn = nil
+		end
+	end
+end
+
 Unload.OnUnload(function()
 	setInfJump(false)
 	setEdgeJump(false)
 	setAutoJump(false)
+	setBoost(false)
 end)
 
 function M.Init(Tabs, ctx)
-	local folder = ctx.Folder(Tabs.Movement, M.Title, { Icon = "arrow-up" })
+	local folder = ctx.Folder(Tabs.Movement, M.Title, { Icon = "chevrons-up" })
+	folder:Toggle({
+		Title = "启用跳跃增强",
+		Icon = "chevrons-up",
+		Value = false,
+		Callback = function(state)
+			setBoost(state)
+		end,
+	})
+	folder:Slider({
+		Title = "跳跃爆发力",
+		Icon = "gauge",
+		Step = 5,
+		Value = { Min = 0, Max = 200, Default = 40 },
+		Callback = function(v)
+			if type(v) == "number" and v >= 0 then
+				boostPower = v
+			end
+		end,
+	})
 	folder:Toggle({
 		Title = "连跳",
 		Icon = "arrow-up",
@@ -150,8 +197,7 @@ function M.Init(Tabs, ctx)
 		Icon = "anchor",
 		Value = false,
 		Callback = function(state)
-			local char = LocalPlayer.Character
-			local root = char and char:FindFirstChild("HumanoidRootPart")
+			local root = Utils.GetRootPart()
 			if root then
 				root.Anchored = state
 			end
@@ -162,8 +208,7 @@ function M.Init(Tabs, ctx)
 		Icon = "armchair",
 		Value = false,
 		Callback = function(state)
-			local char = LocalPlayer.Character
-			local hum = char and char:FindFirstChildWhichIsA("Humanoid")
+			local hum = Utils.GetHumanoid()
 			if hum then
 				hum.Sit = state
 			end

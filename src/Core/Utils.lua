@@ -15,6 +15,25 @@ function Utils.EnsureSingleRun(flag)
 	return true
 end
 
+function Utils.GetCharacter()
+	local player = Services.Players.LocalPlayer
+	local char = player and player.Character
+	if char and char.Parent then
+		return char
+	end
+	return nil
+end
+
+function Utils.GetHumanoid()
+	local char = Utils.GetCharacter()
+	return char and char:FindFirstChildWhichIsA("Humanoid")
+end
+
+function Utils.GetRootPart()
+	local char = Utils.GetCharacter()
+	return char and char:FindFirstChild("HumanoidRootPart")
+end
+
 function Utils.Info(msg)
 	pcall(function()
 		Services.LogService:Info("[THubX] " .. msg)

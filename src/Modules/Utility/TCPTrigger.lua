@@ -16,7 +16,9 @@ local ShowRing = true
 local TypeCache = {}
 local CacheConnections = {}
 local LoopStates = {}
-local LOOP_INTERVAL = 1 / 100
+local LOOP_INTERVAL = 1 / 20
+local RING_INTERVAL = 0.1
+local lastRingUpdate = 0
 
 local VALID_TYPES = { TouchTransmitter = true, ClickDetector = true, ProximityPrompt = true }
 local TYPE_TITLES = { TouchTransmitter = "触碰", ClickDetector = "点击", ProximityPrompt = "接近" }
@@ -136,6 +138,7 @@ local function DestroyRing()
 		end
 	end
 	RingParts = {}
+	lastRingUpdate = 0
 end
 
 local function BuildRing(rootPart)
@@ -187,7 +190,7 @@ local function StartLoopTrigger(interactType)
 		return
 	end
 	local fireFunc = FireMap[interactType]
-	local loopState = { loopConnection = nil, lastTriggerTime = 0 }
+	local loopState = { loopConnection = nil, lastRunTime = 0 }
 	loopState.loopConnection = RunService.Heartbeat:Connect(function()
 		if not state.Running or not LoopEnabled then
 			return
@@ -201,10 +204,10 @@ local function StartLoopTrigger(interactType)
 			return
 		end
 		local currentTime = tick()
-		if currentTime - loopState.lastTriggerTime < LOOP_INTERVAL then
+		if currentTime - loopState.lastRunTime < LOOP_INTERVAL then
 			return
 		end
-		local triggered = false
+		loopState.lastRunTime = currentTime
 		local distSq = Distance * Distance
 		local rootPos = rootPart.Position
 		for i = 1, #cache do
@@ -220,13 +223,9 @@ local function StartLoopTrigger(interactType)
 					local dz = pos.Z - rootPos.Z
 					if dx * dx + dy * dy + dz * dz <= distSq then
 						fireFunc(inst, rootPart)
-						triggered = true
 					end
 				end
 			end
-		end
-		if triggered then
-			loopState.lastTriggerTime = currentTime
 		end
 	end)
 	LoopStates[interactType] = loopState
@@ -260,8 +259,12 @@ local function CreateLoop(interactType)
 			return
 		end
 		if ShowRing then
-			BuildRing(rootPart)
-			ringCreated = true
+			local now = tick()
+			if not ringCreated or now - lastRingUpdate >= RING_INTERVAL then
+				BuildRing(rootPart)
+				ringCreated = true
+				lastRingUpdate = now
+			end
 		elseif ringCreated then
 			DestroyRing()
 			ringCreated = false

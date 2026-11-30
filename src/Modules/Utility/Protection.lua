@@ -181,7 +181,7 @@ local function setKeepTHub(on)
 			local code = [[
 				if not game:IsLoaded() then game.Loaded:Wait() end
 				local cloneref = cloneref or clonereference or function(obj) return obj end
-				loadstring(cloneref(game):HttpGet("https://raw.githubusercontent.com/wjm13206/THub/refs/heads/main/main.lua"))()
+				loadstring(cloneref(game):HttpGet("https://raw.githubusercontent.com/wjm13206/THubX/refs/heads/main/main.lua"))()
 			]]
 			if queueteleport then
 				queueteleport(code)
