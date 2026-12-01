@@ -2,17 +2,38 @@ local Services = require("./Services")
 
 local Utils = {}
 
-function Utils.EnsureSingleRun(flag)
-	if _G[flag] then
-		warn("[THubX] 已经加载了，请不要重复执行。")
+-- Obfuscated global flag names to reduce detection surface
+local FLAG_LOADED = "\x00THX_L\x00"
+local FLAG_LOADING = "\x00THX_G\x00"
+local FLAG_WINDUI = "\x00THX_W\x00"
+
+function Utils.EnsureSingleRun()
+	if _G[FLAG_LOADED] then
 		return false
 	end
-	if _G.THubXLoading then
-		warn("[THubX] 正在加载中，请勿频繁执行。")
+	if _G[FLAG_LOADING] then
 		return false
 	end
-	_G.THubXLoading = true
+	_G[FLAG_LOADING] = true
 	return true
+end
+
+function Utils.MarkLoaded()
+	_G[FLAG_LOADED] = true
+	_G[FLAG_LOADING] = false
+end
+
+function Utils.MarkUnloaded()
+	_G[FLAG_LOADED] = false
+	_G[FLAG_LOADING] = false
+end
+
+function Utils.GetWindUI()
+	return _G[FLAG_WINDUI]
+end
+
+function Utils.SetWindUI(windui)
+	_G[FLAG_WINDUI] = windui
 end
 
 function Utils.GetCharacter()
@@ -34,13 +55,16 @@ function Utils.GetRootPart()
 	return char and char:FindFirstChild("HumanoidRootPart")
 end
 
+-- Silent logging - no LogService traces by default
 function Utils.Info(msg)
-	pcall(function()
-		Services.LogService:Info("[THubX] " .. msg)
-	end)
+	-- Disabled by default to avoid LogService traces
+	-- Uncomment below if debugging needed:
+	-- pcall(function() Services.LogService:Info(msg) end)
 end
 
-function Utils.NotifyFallback(title, text)
+-- Optional notification - can be disabled for stealth
+function Utils.NotifyFallback(title, text, enabled)
+	if not enabled then return end
 	pcall(function()
 		Services.StarterGui:SetCore("SendNotification", {
 			Title = title,
@@ -64,7 +88,7 @@ function Utils.HttpGetWithRetry(url, retries)
 			task.wait(1)
 		end
 	end
-	error("[THubX] HttpGet 失败: " .. url .. " " .. lastErr)
+	error("HttpGet failed: " .. url .. " " .. lastErr)
 end
 
 return Utils

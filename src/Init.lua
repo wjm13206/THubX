@@ -5,44 +5,46 @@ local Unload = require("./Core/Unload")
 local ConfigStore = require("./Core/ConfigStore")
 local WindowLoader = require("./UI/Window")
 
--- 游戏尚未加载完时先开始下载 WindUI，与地图加载并行
+-- Prefetch WindUI in parallel with game loading
 pcall(WindowLoader.Prefetch)
 
 if not game:IsLoaded() then
 	game.Loaded:Wait()
 end
 
-if not Utils.EnsureSingleRun("THubXLoaded") then
+if not Utils.EnsureSingleRun() then
 	return
 end
 
 local startTime = tick()
-Utils.Info("开始初始化")
+Utils.Info("init")
 
--- 加载超时保护：60 秒还没走完则放行重复执行并通知
+-- Load timeout protection: allow re-execution after 60s if stuck
 local loadDone = false
 task.spawn(function()
 	task.wait(60)
 	if not loadDone then
-		_G.THubXLoading = false
-		Utils.NotifyFallback("THubX", "加载超时，请重试")
-		Utils.Info("加载超时，请重试")
+		Utils.MarkUnloaded()
+		Utils.NotifyFallback("", "load timeout", Config.ShowNotifications)
+		Utils.Info("load timeout")
 	end
 end)
 
 local ok, WindUI, Window, Tabs = pcall(WindowLoader.Create)
 if not ok then
-	Utils.NotifyFallback("THubX", "WindUI 加载失败，请重试")
-	_G.THubXLoading = false
+	Utils.NotifyFallback("", "WindUI load failed", Config.ShowNotifications)
+	Utils.MarkUnloaded()
 	loadDone = true
 	error(tostring(WindUI))
 end
 if (not Window) or (not Tabs) then
-	Utils.NotifyFallback("THubX", "WindUI window is nil")
-	_G.THubXLoading = false
+	Utils.NotifyFallback("", "WindUI window nil", Config.ShowNotifications)
+	Utils.MarkUnloaded()
 	loadDone = true
-	error("WindUI window is nil")
+	error("WindUI window nil")
 end
+
+Utils.SetWindUI(WindUI)
 
 local Registry = require("./Modules/Registry")
 local ctx = {
@@ -62,12 +64,12 @@ local folderCache = {}
 local function tabNameOf(tab)
 	return tabNames[tab] or "Custom"
 end
--- Folder 导航（见 API.md）：每个功能在所属 Tab 下建一个 Folder，
--- 开关与参数全部挂在同一 Folder 内；多组参数用 folder:Folder 建二级子目录。
--- 用法：local folder = ctx.Folder(Tabs.Flight, M.Title, { Icon = "plane" })
+
+-- Folder navigation (see API.md): each feature creates a Folder under its Tab,
+-- all toggles/params attached to that Folder; sub-groups use folder:Folder
 ctx.Folder = function(tab, title, opts)
-	assert(type(tab) == "table" and tab.Folder, "[THubX] ctx.Folder 需要传入有效的 Tab")
-	assert(type(title) == "string", "[THubX] ctx.Folder 需要传入标题")
+	assert(type(tab) == "table" and tab.Folder, "ctx.Folder requires valid Tab")
+	assert(type(title) == "string", "ctx.Folder requires title")
 	folderCache[tab] = folderCache[tab] or {}
 	if folderCache[tab][title] then
 		return folderCache[tab][title]
@@ -83,13 +85,14 @@ ctx.Folder = function(tab, title, opts)
 	folderCache[tab][title] = folder
 	return folder
 end
--- 卸载时静默自动保存本游戏界面设置（执行器不支持文件时跳过）
+
+-- Silent auto-save on unload (skipped if executor doesn't support files)
 Unload.OnUnload(function()
 	ConfigStore.Save()
 end)
 
--- 用时间片批量注册模块：每个模块最多占用约 6ms，超过后才让出一帧，
--- 避免旧逻辑逐个 task.wait 带来的额外启动延迟
+-- Time-slice batch module registration: each module gets ~6ms budget,
+-- yields frame only when exceeded - avoids per-module task.wait overhead
 local FRAME_BUDGET = 0.006
 local frameStart = time()
 local failed = {}
@@ -97,18 +100,18 @@ for _, item in Registry do
 	local okLoad, mod = pcall(item.Load)
 	if not okLoad then
 		table.insert(failed, item.Name)
-		warn("[THubX] 模块加载失败: " .. item.Name .. " " .. tostring(mod))
+		warn("module load fail: " .. item.Name .. " " .. tostring(mod))
 	else
 		if type(mod) ~= "table" or type(mod.Init) ~= "function" then
 			table.insert(failed, item.Name)
-			warn("[THubX] 模块无效: " .. item.Name .. " (" .. type(mod) .. ")")
+			warn("module invalid: " .. item.Name .. " (" .. type(mod) .. ")")
 		else
 			local okMod, err = pcall(function()
 				mod.Init(Tabs, ctx)
 			end)
 			if not okMod then
 				table.insert(failed, item.Name)
-				warn("[THubX] 模块注册失败: " .. item.Name .. " " .. tostring(err))
+				warn("module init fail: " .. item.Name .. " " .. tostring(err))
 			end
 		end
 	end
@@ -118,12 +121,12 @@ for _, item in Registry do
 	end
 end
 
--- 模块全部注册完后，应用本游戏已保存的界面设置
+-- Apply saved settings for this game after all modules registered
 pcall(function()
 	ConfigStore.Load()
 end)
 
--- WindUI: default select first tab
+-- Default select first tab
 pcall(function()
 	if Tabs and Tabs.Movement and Tabs.Movement.Select then
 		Tabs.Movement:Select()
@@ -132,19 +135,18 @@ end)
 
 local cost = string.format("%.2f", tick() - startTime)
 loadDone = true
+Utils.MarkLoaded()
 if #failed > 0 then
 	WindUI:Notify({
-		Title = "THubX",
-		Content = "启动完成，用时" .. cost .. "s！" .. #failed .. " 个模块失败" .. table.concat(failed, ","),
+		Title = "",
+		Content = "done " .. cost .. "s, " .. #failed .. " failed: " .. table.concat(failed, ","),
 		Duration = 10,
 	})
 else
 	WindUI:Notify({
-		Title = "THubX",
-		Content = "启动成功，用时" .. cost .. "s",
+		Title = "",
+		Content = "ok " .. cost .. "s",
 		Duration = 5,
 	})
 end
-Utils.Info("加载成功，用时" .. cost .. "s")
-_G.THubXLoaded = true
-_G.THubXLoading = false
+Utils.Info("ok " .. cost .. "s")

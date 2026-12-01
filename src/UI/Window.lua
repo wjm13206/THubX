@@ -11,9 +11,9 @@ local prefetchedSource = nil
 local prefetching = false
 local prefetchDone = false
 
--- 提前下载 WindUI，与游戏加载/其余初始化并行
+-- Prefetch WindUI in parallel with game loading/init
 function WindowLoader.Prefetch()
-	if _G.THubXWindUI or prefetching or prefetchDone then
+	if Utils.GetWindUI() or prefetching or prefetchDone then
 		return
 	end
 	prefetching = true
@@ -28,28 +28,28 @@ function WindowLoader.Prefetch()
 end
 
 function WindowLoader.LoadWindUI()
-	if _G.THubXWindUI then
-		return _G.THubXWindUI
+	if Utils.GetWindUI() then
+		return Utils.GetWindUI()
 	end
 	WindowLoader.Prefetch()
 	while not prefetchDone do
 		task.wait()
 	end
 	if not prefetchedSource then
-		-- 预下载失败（例如游戏尚未加载时网络未就绪）时再补一次
+		-- Fallback if prefetch failed (e.g. network not ready during early game load)
 		local ok, res = pcall(Utils.HttpGetWithRetry, Config.WindUIUrl, 3)
 		if not ok then
-			error("[THubX] WindUI 下载失败: " .. tostring(res))
+			error("WindUI download failed: " .. tostring(res))
 		end
 		prefetchedSource = res
 	end
 	local fn, err = loadstring(prefetchedSource)
 	if not fn then
-		error("[THubX] WindUI 解析失败: " .. tostring(err))
+		error("WindUI parse failed: " .. tostring(err))
 	end
 	local WindUI = fn()
 	prefetchedSource = nil
-	_G.THubXWindUI = WindUI
+	Utils.SetWindUI(WindUI)
 	return WindUI
 end
 
@@ -84,12 +84,11 @@ function WindowLoader.Create()
 		SideBarWidth = 200,
 		ScrollBarEnabled = true,
 		HideSearchBar = false,
-		-- 最小化/关闭后的悬浮重开按钮：默认 WindUI 只在移动端显示，
-		-- 强制 PC 也显示
+		-- Force open button on PC too (WindUI defaults to mobile only)
 		OpenButton = openButtonConfig(),
 	})
 
-	-- 兼容处理
+	-- Compatibility: some WindUI versions have EditOpenButton
 	if Window.EditOpenButton then
 		pcall(function()
 			Window:EditOpenButton(openButtonConfig())
@@ -97,36 +96,36 @@ function WindowLoader.Create()
 	end
 
 	local Tabs = {
-		Movement = Window:Tab({ Title = "移动", Icon = "bird" }),
-		Flight = Window:Tab({ Title = "飞行", Icon = "plane" }),
-		ESP = Window:Tab({ Title = "透视", Icon = "eye" }),
-		Visual = Window:Tab({ Title = "视觉", Icon = "palette" }),
-		Combat = Window:Tab({ Title = "战斗", Icon = "swords" }),
-		Hanker = Window:Tab({ Title = "恶劣", Icon = "shield-alert" }),
-		Teleport = Window:Tab({ Title = "传送", Icon = "map-pin" }),
-		Interact = Window:Tab({ Title = "互动", Icon = "mouse-pointer-click" }),
-		Protect = Window:Tab({ Title = "防护", Icon = "shield" }),
-		Camera = Window:Tab({ Title = "视角", Icon = "video" }),
-		Data = Window:Tab({ Title = "数据", Icon = "database" }),
-		Chat = Window:Tab({ Title = "聊天", Icon = "message-circle" }),
-		Games = Window:Tab({ Title = "游戏", Icon = "gamepad-2" }),
-		Basic = Window:Tab({ Title = "基础设置", Icon = "pencil-ruler" }),
-		ScriptHub = Window:Tab({ Title = "脚本中心", Icon = "computer" }),
-		Audio = Window:Tab({ Title = "音频", Icon = "audio-waveform" }),
-		Filter = Window:Tab({ Title = "滤镜", Icon = "sparkles" }),
-		Settings = Window:Tab({ Title = "设置", Icon = "settings" }),
+		Movement = Window:Tab({ Title = "Movement", Icon = "bird" }),
+		Flight = Window:Tab({ Title = "Flight", Icon = "plane" }),
+		ESP = Window:Tab({ Title = "ESP", Icon = "eye" }),
+		Visual = Window:Tab({ Title = "Visual", Icon = "palette" }),
+		Combat = Window:Tab({ Title = "Combat", Icon = "swords" }),
+		Hanker = Window:Tab({ Title = "Hanker", Icon = "shield-alert" }),
+		Teleport = Window:Tab({ Title = "Teleport", Icon = "map-pin" }),
+		Interact = Window:Tab({ Title = "Interact", Icon = "mouse-pointer-click" }),
+		Protect = Window:Tab({ Title = "Protect", Icon = "shield" }),
+		Camera = Window:Tab({ Title = "Camera", Icon = "video" }),
+		Data = Window:Tab({ Title = "Data", Icon = "database" }),
+		Chat = Window:Tab({ Title = "Chat", Icon = "message-circle" }),
+		Games = Window:Tab({ Title = "Games", Icon = "gamepad-2" }),
+		Basic = Window:Tab({ Title = "Basic", Icon = "pencil-ruler" }),
+		ScriptHub = Window:Tab({ Title = "ScriptHub", Icon = "computer" }),
+		Audio = Window:Tab({ Title = "Audio", Icon = "audio-waveform" }),
+		Filter = Window:Tab({ Title = "Filter", Icon = "sparkles" }),
+		Settings = Window:Tab({ Title = "Settings", Icon = "settings" }),
 	}
 
-	-- 当前设置：先建本游戏配置，再给元素自动补 Flag（模块加载时注册进配置）
+	-- Setup config for this game, then wrap tabs to auto-assign Flags
 	pcall(function()
 		ConfigStore.Setup(Window)
 		ConfigStore.WrapTabs(Tabs)
 	end)
 
-	-- 设置页：Folder 导航（见 API.md），界面 / 系统 / 当前设置各为一个文件夹
-	local uiFolder = Tabs.Settings:Folder({ Title = "界面", Icon = "palette" })
+	-- Settings page: Folder navigation (see API.md) - UI / System / Saved Settings
+	local uiFolder = Tabs.Settings:Folder({ Title = "UI", Icon = "palette" })
 	uiFolder:Keybind({
-		Title = "界面开关按键",
+		Title = "Toggle Key",
 		Icon = "keyboard",
 		Value = "RightShift",
 		Callback = function(v)
@@ -139,7 +138,7 @@ function WindowLoader.Create()
 		end,
 	})
 	uiFolder:Dropdown({
-		Title = "主题",
+		Title = "Theme",
 		Icon = "palette",
 		Values = (function()
 			local ok, themes = pcall(function()
@@ -173,57 +172,57 @@ function WindowLoader.Create()
 		end,
 	})
 
-	local sysFolder = Tabs.Settings:Folder({ Title = "系统", Icon = "settings-2" })
+	local sysFolder = Tabs.Settings:Folder({ Title = "System", Icon = "settings-2" })
 	sysFolder:Button({
-		Title = "卸载 THubX",
+		Title = "Unload",
 		Icon = "trash-2",
 		Callback = function()
 			Confirm.Show(Window, {
-				Title = "卸载 THubX",
-				Content = "确定要卸载并清理所有功能吗？界面将关闭且无法恢复。",
-				ConfirmText = "卸载",
+				Title = "Unload",
+				Content = "Unload and cleanup all features? UI will close and cannot be restored.",
+				ConfirmText = "Unload",
 				OnConfirm = function()
 					pcall(function()
 						Window:Destroy()
 					end)
 					Unload.Run()
-					Utils.Info("已卸载")
+					Utils.Info("unloaded")
 				end,
 			})
 		end,
 	})
 
-	-- 界面设置：按游戏隔离，存于 WindUI/THubX/config/Game_<PlaceId>.json
-	-- 保存是静默自动的（卸载时自动保存），这里只提供删除
-	local saveFolder = Tabs.Settings:Folder({ Title = "当前设置", Icon = "save" })
+	-- Saved settings: per-game isolation in WindUI/THubX/config/Game_<PlaceId>.json
+	-- Auto-saves silently on unload; only provides delete button
+	local saveFolder = Tabs.Settings:Folder({ Title = "Saved Settings", Icon = "save" })
 	pcall(function()
 		if saveFolder.Paragraph then
 			saveFolder:Paragraph({
-				Title = "本游戏设置",
-				Desc = ConfigStore.GameKey() .. "（每个游戏独立保存，卸载时自动写入）",
+				Title = "Game Settings",
+				Desc = ConfigStore.GameKey() .. " (per-game, auto-saved on unload)",
 			})
 		end
 	end)
 	saveFolder:Button({
-		Title = "删除本游戏已保存设置",
+		Title = "Delete Saved Settings",
 		Icon = "trash",
 		Callback = function()
 			Confirm.Show(Window, {
-				Title = "删除已保存设置",
-				Content = "确定要删除当前游戏已保存的界面设置吗？删除后下次启动恢复默认设置。",
-				ConfirmText = "删除",
+				Title = "Delete Saved Settings",
+				Content = "Delete saved UI settings for this game? Next launch will use defaults.",
+				ConfirmText = "Delete",
 				OnConfirm = function()
 					if ConfigStore.Delete() then
-						Utils.Info("已保存设置已删除")
+						Utils.Info("saved settings deleted")
 					else
-						Utils.NotifyFallback("THubX", "当前执行器不支持设置保存")
+						Utils.NotifyFallback("", "executor doesn't support config save", Config.ShowNotifications)
 					end
 				end,
 			})
 		end,
 	})
 
-	-- 窗口关闭/销毁时自动清理，避免残留连接与 ESP
+	-- Auto-cleanup on window close/destroy to prevent lingering connections/ESP
 	pcall(function()
 		if Window.OnClose then
 			Window:OnClose(function()

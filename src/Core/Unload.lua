@@ -1,3 +1,5 @@
+local Utils = require("./Utils")
+
 local UnloadCallbacks = {}
 
 local Unload = {}
@@ -11,8 +13,7 @@ function Unload.Run()
 		pcall(UnloadCallbacks[i])
 	end
 	table.clear(UnloadCallbacks)
-	_G.THubXLoaded = false
-	_G.THubXLoading = false
+	Utils.MarkUnloaded()
 end
 
 return Unload

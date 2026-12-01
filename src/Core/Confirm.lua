@@ -1,5 +1,5 @@
--- 危险操作二次确认（WindUI Window:Dialog 教程做法）
--- 用法：Confirm.Show(ctx.Window, { Title=..., Content=..., ConfirmText=..., OnConfirm=function() ... end })
+-- Dangerous action confirmation (WindUI Window:Dialog pattern)
+-- Usage: Confirm.Show(ctx.Window, { Title=..., Content=..., ConfirmText=..., OnConfirm=function() ... end })
 local Confirm = {}
 
 function Confirm.Show(Window, opts)
@@ -12,17 +12,17 @@ function Confirm.Show(Window, opts)
 	local ok, dialog = pcall(function()
 		return Window:Dialog({
 			Icon = opts.Icon or "triangle-alert",
-			Title = opts.Title or "确认操作",
-			Content = opts.Content or "确定要继续吗？",
+			Title = opts.Title or "Confirm",
+			Content = opts.Content or "Proceed?",
 			Buttons = {
 				{
-					Title = opts.ConfirmText or "确认",
+					Title = opts.ConfirmText or "Confirm",
 					Callback = function()
 						pcall(onConfirm)
 					end,
 				},
 				{
-					Title = opts.CancelText or "取消",
+					Title = opts.CancelText or "Cancel",
 					Callback = function() end,
 				},
 			},
@@ -35,7 +35,7 @@ function Confirm.Show(Window, opts)
 		return true
 	end
 
-	-- 旧版 WindUI 没有 Dialog 时直接执行，保证功能不中断
+	-- Fallback for older WindUI without Dialog - execute directly
 	pcall(onConfirm)
 	return false
 end

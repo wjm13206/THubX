@@ -1,16 +1,19 @@
 local BASE = "https://raw.githubusercontent.com/wjm13206/THubX/refs/heads/main"
 local URL = BASE .. "/dist/THubX.lua"
 
-
-local ok, source = pcall(function()
+local function fetch()
 	return game:HttpGet(URL)
-end)
-if not ok or type(source) ~= "string" or #source == 0 then
+end
+
+local source
+local ok, res = pcall(fetch)
+if not ok or type(res) ~= "string" or #res == 0 then
 	if not game:IsLoaded() then
 		game.Loaded:Wait()
 	end
-	source = game:HttpGet(URL)
+	res = fetch()
 end
+source = res
 
 if not game:IsLoaded() then
 	game.Loaded:Wait()
